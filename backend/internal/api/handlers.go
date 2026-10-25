@@ -1874,6 +1874,135 @@ func (s *Server) forgetMiv(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Miv forgotten successfully", "miv": miv})
 }
 
+// Task handlers
+
+func (s *Server) listTasks(c *gin.Context) {
+	deskID := c.Query("desk_id")
+	if deskID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "desk_id is required"})
+		return
+	}
+
+	date := c.Query("date")
+	tasks, err := s.storage.ListTasksByDesk(deskID, date)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, models.ListTasksResponse{Tasks: tasks})
+}
+
+func (s *Server) getTask(c *gin.Context) {
+	taskID := c.Param("id")
+	task, err := s.storage.GetTask(taskID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+
+	c.JSON(http.StatusOK, task)
+}
+
+func (s *Server) createTask(c *gin.Context) {
+	deskID := c.Query("desk_id")
+	if deskID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "desk_id is required"})
+		return
+	}
+
+	var req models.CreateTaskRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if strings.TrimSpace(req.Title) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
+		return
+	}
+
+	if req.AssignedToDeskID == "" {
+		req.AssignedToDeskID = deskID
+	}
+	if req.CreatedByDeskID == "" {
+		req.CreatedByDeskID = deskID
+	}
+
+	task := &models.Task{
+		DispatchID:       req.DispatchID,
+		Title:            strings.TrimSpace(req.Title),
+		Description:      strings.TrimSpace(req.Description),
+		Location:         strings.TrimSpace(req.Location),
+		ContactName:      strings.TrimSpace(req.ContactName),
+		ContactPhone:     strings.TrimSpace(req.ContactPhone),
+		ScheduledFor:     req.ScheduledFor,
+		AssignedToDeskID: req.AssignedToDeskID,
+		CreatedByDeskID:  req.CreatedByDeskID,
+		Status:           models.TaskStatusProposed,
+	}
+
+	if err := s.storage.CreateTask(task); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create task"})
+		return
+	}
+
+	c.JSON(http.StatusCreated, task)
+}
+
+func (s *Server) updateTaskStatus(c *gin.Context) {
+	taskID := c.Param("id")
+	var req models.UpdateTaskStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if req.Status == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "status is required"})
+		return
+	}
+
+	if err := s.storage.UpdateTaskStatus(taskID, req.Status); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+
+	task, err := s.storage.GetTask(taskID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch updated task"})
+		return
+	}
+
+	c.JSON(http.StatusOK, task)
+}
+
+func (s *Server) assignTask(c *gin.Context) {
+	taskID := c.Param("id")
+	var req models.UpdateTaskAssignmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	assignedToDeskID := strings.TrimSpace(req.AssignedToDeskID)
+	if assignedToDeskID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "assigned_to_desk_id is required"})
+		return
+	}
+
+	if err := s.storage.UpdateTaskAssignment(taskID, assignedToDeskID); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+
+	task, err := s.storage.GetTask(taskID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch updated task"})
+		return
+	}
+
+	c.JSON(http.StatusOK, task)
+}
+
 // Contact handlers
 
 func (s *Server) createContact(c *gin.Context) {

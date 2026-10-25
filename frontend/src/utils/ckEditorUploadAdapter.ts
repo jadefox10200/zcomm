@@ -6,8 +6,9 @@
  * CKEditor types that are not properly exported in the build-classic package.
  */
 
-// Use the same base URL as the rest of the API, but construct the full upload URL
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8080/api';
+import { getApiBaseUrl } from "../api/client";
+
+const API_BASE_URL = getApiBaseUrl();
 const UPLOAD_URL = `${API_BASE_URL}/upload`;
 
 class UploadAdapter {

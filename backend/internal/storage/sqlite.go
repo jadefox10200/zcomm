@@ -5,12 +5,14 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/jadefox10200/missiv/backend/internal/crypto"
 	"github.com/jadefox10200/missiv/backend/internal/models"
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
 )
 
 //go:embed schema.sql
@@ -23,7 +25,17 @@ type SQLiteStorage struct {
 
 // NewSQLiteStorage creates a new SQLite storage instance
 func NewSQLiteStorage(dbPath string) (*SQLiteStorage, error) {
-	db, err := sql.Open("sqlite3", dbPath)
+	if dbPath != "" {
+		directory := filepath.Dir(dbPath)
+		if directory != "." && directory != "" {
+			if err := os.MkdirAll(directory, 0o755); err != nil {
+				return nil, fmt.Errorf("failed to create database directory: %w", err)
+			}
+		}
+	}
+
+	// Use the pure-Go SQLite driver so no CGO toolchain is required.
+	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
@@ -1054,6 +1066,127 @@ func (s *SQLiteStorage) GetContactByDeskIDRef(deskID, deskIDRef string) (*models
 		return nil, err
 	}
 	return contact, nil
+}
+
+// Task methods
+
+func (s *SQLiteStorage) CreateTask(task *models.Task) error {
+	if task.ID == "" {
+		task.ID = fmt.Sprintf("task-%d", time.Now().UnixNano())
+	}
+	if task.Status == "" {
+		task.Status = models.TaskStatusProposed
+	}
+	if task.CreatedAt.IsZero() {
+		task.CreatedAt = time.Now()
+	}
+	task.UpdatedAt = time.Now()
+
+	_, err := s.db.Exec(`
+		INSERT INTO tasks (id, dispatch_id, title, description, location, contact_name, contact_phone, scheduled_for, assigned_to_desk_id, created_by_desk_id, status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, task.ID, task.DispatchID, task.Title, task.Description, task.Location, task.ContactName, task.ContactPhone, task.ScheduledFor, task.AssignedToDeskID, task.CreatedByDeskID, task.Status, task.CreatedAt, task.UpdatedAt)
+	return err
+}
+
+func (s *SQLiteStorage) GetTask(id string) (*models.Task, error) {
+	task := &models.Task{}
+	var dispatchID, description, location, contactName, contactPhone sql.NullString
+	var scheduledFor sql.NullTime
+	err := s.db.QueryRow(`
+		SELECT id, dispatch_id, title, description, location, contact_name, contact_phone, scheduled_for, assigned_to_desk_id, created_by_desk_id, status, created_at, updated_at
+		FROM tasks WHERE id = ?
+	`, id).Scan(&task.ID, &dispatchID, &task.Title, &description, &location, &contactName, &contactPhone, &scheduledFor, &task.AssignedToDeskID, &task.CreatedByDeskID, &task.Status, &task.CreatedAt, &task.UpdatedAt)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("task not found")
+		}
+		return nil, err
+	}
+	if dispatchID.Valid {
+		task.DispatchID = dispatchID.String
+	}
+	if description.Valid {
+		task.Description = description.String
+	}
+	if location.Valid {
+		task.Location = location.String
+	}
+	if contactName.Valid {
+		task.ContactName = contactName.String
+	}
+	if contactPhone.Valid {
+		task.ContactPhone = contactPhone.String
+	}
+	if scheduledFor.Valid {
+		task.ScheduledFor = scheduledFor.Time
+	}
+	return task, nil
+}
+
+func (s *SQLiteStorage) ListTasksByDesk(deskID string, date string) ([]*models.Task, error) {
+	query := `
+		SELECT id, dispatch_id, title, description, location, contact_name, contact_phone, scheduled_for, assigned_to_desk_id, created_by_desk_id, status, created_at, updated_at
+		FROM tasks WHERE (assigned_to_desk_id = ? OR created_by_desk_id = ?)`
+	args := []interface{}{deskID, deskID}
+	if date != "" {
+		query += " AND date(scheduled_for) = date(?)"
+		args = append(args, date)
+	}
+	query += " ORDER BY scheduled_for ASC, created_at DESC"
+
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var tasks []*models.Task
+	for rows.Next() {
+		task := &models.Task{}
+		var dispatchID, description, location, contactName, contactPhone sql.NullString
+		var scheduledFor sql.NullTime
+		if err := rows.Scan(&task.ID, &dispatchID, &task.Title, &description, &location, &contactName, &contactPhone, &scheduledFor, &task.AssignedToDeskID, &task.CreatedByDeskID, &task.Status, &task.CreatedAt, &task.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if dispatchID.Valid {
+			task.DispatchID = dispatchID.String
+		}
+		if description.Valid {
+			task.Description = description.String
+		}
+		if location.Valid {
+			task.Location = location.String
+		}
+		if contactName.Valid {
+			task.ContactName = contactName.String
+		}
+		if contactPhone.Valid {
+			task.ContactPhone = contactPhone.String
+		}
+		if scheduledFor.Valid {
+			task.ScheduledFor = scheduledFor.Time
+		}
+		tasks = append(tasks, task)
+	}
+
+	return tasks, rows.Err()
+}
+
+func (s *SQLiteStorage) UpdateTaskStatus(id string, status models.TaskStatus) error {
+	_, err := s.db.Exec("UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?", status, time.Now(), id)
+	return err
+}
+
+func (s *SQLiteStorage) UpdateTaskAssignment(id string, assignedToDeskID string) error {
+	_, err := s.db.Exec(
+		"UPDATE tasks SET assigned_to_desk_id = ?, status = ?, updated_at = ? WHERE id = ?",
+		assignedToDeskID,
+		models.TaskStatusProposed,
+		time.Now(),
+		id,
+	)
+	return err
 }
 
 // Notification methods

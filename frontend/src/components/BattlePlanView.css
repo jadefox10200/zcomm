@@ -1,0 +1,354 @@
+.battle-plan-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  min-height: 100%;
+}
+
+.battle-plan-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.eyebrow {
+  margin: 0 0 4px;
+  color: #6b7280;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.battle-plan-header h2 {
+  margin: 0;
+  font-size: 2rem;
+}
+
+.battle-plan-date-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.battle-plan-date-controls button,
+.quick-add-button,
+.battle-plan-actions button,
+.primary-submit,
+.secondary {
+  border: none;
+  border-radius: 8px;
+  padding: 9px 14px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.battle-plan-date-controls button,
+.secondary {
+  background: #e6edf7;
+  color: #1d3557;
+}
+
+.quick-add-button,
+.primary-submit,
+.battle-plan-actions button {
+  background: #1d3557;
+  color: white;
+}
+
+.battle-plan-date-controls input,
+.battle-plan-quick-add input,
+.battle-plan-quick-add textarea,
+.task-send-panel input {
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: white;
+  font: inherit;
+}
+
+.battle-plan-shell {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 18px;
+}
+
+.battle-plan-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.battle-plan-toolbar h3 {
+  margin: 0;
+}
+
+.quick-add-button {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 28px;
+  line-height: 1;
+  padding: 0;
+}
+
+.battle-plan-quick-add {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: white;
+}
+
+.battle-plan-quick-add input {
+  width: 100%;
+}
+
+.quick-add-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.quick-add-row input {
+  min-width: 140px;
+}
+
+.quick-add-row textarea {
+  flex: 1;
+  min-height: 80px;
+  resize: vertical;
+}
+
+.quick-add-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.battle-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.battle-plan-item {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.battle-plan-item-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.task-row-number {
+  min-width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.battle-plan-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-expand-toggle {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #f3f4f6;
+  color: #111827;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+}
+
+.battle-plan-item-topline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.task-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #111827;
+}
+
+.task-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.status-personal {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.status-proposed {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.status-accepted {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.status-rejected {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.status-completed {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.task-subline {
+  margin-top: 4px;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.battle-plan-expanded {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #eef2f7;
+}
+
+.battle-plan-expanded p {
+  margin: 0 0 12px;
+  color: #4b5563;
+}
+
+.task-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.task-meta div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.task-meta dt {
+  color: #6b7280;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.task-meta dd {
+  margin: 0;
+  color: #111827;
+}
+
+.battle-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.task-send-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+.task-send-panel input {
+  flex: 1 1 220px;
+}
+
+.task-contact-picker {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #f9fafb;
+}
+
+.task-contact-option {
+  text-align: left;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: white;
+  color: #111827;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.task-contact-empty {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.battle-plan-empty {
+  padding: 24px 16px;
+  border: 1px dashed #d1d5db;
+  border-radius: 12px;
+  color: #6b7280;
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.battle-plan-error {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+@media (max-width: 640px) {
+  .battle-plan-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .quick-add-row {
+    flex-direction: column;
+  }
+}

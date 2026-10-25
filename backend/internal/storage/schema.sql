@@ -115,6 +115,27 @@ CREATE INDEX IF NOT EXISTS idx_attachments_conversation_id ON attachments(conver
 CREATE INDEX IF NOT EXISTS idx_attachments_conversation_seq ON attachments(conversation_id, seq_no);
 CREATE INDEX IF NOT EXISTS idx_attachments_uploaded_by ON attachments(uploaded_by);
 
+-- Tasks table
+CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY,
+    dispatch_id TEXT,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    contact_name TEXT NOT NULL DEFAULT '',
+    contact_phone TEXT NOT NULL DEFAULT '',
+    scheduled_for DATETIME,
+    assigned_to_desk_id TEXT NOT NULL DEFAULT '',
+    created_by_desk_id TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'proposed',
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_assigned_desk_id ON tasks(assigned_to_desk_id, scheduled_for);
+CREATE INDEX IF NOT EXISTS idx_tasks_created_by_desk_id ON tasks(created_by_desk_id, scheduled_for);
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+
 -- Contacts table
 CREATE TABLE IF NOT EXISTS contacts (
     id TEXT PRIMARY KEY,

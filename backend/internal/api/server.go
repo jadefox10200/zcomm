@@ -77,6 +77,13 @@ type StorageBackend interface {
 	DeleteContact(id string) error
 	GetContactByDeskIDRef(deskID, deskIDRef string) (*models.Contact, error)
 
+	// Task methods
+	CreateTask(task *models.Task) error
+	GetTask(id string) (*models.Task, error)
+	ListTasksByDesk(deskID string, date string) ([]*models.Task, error)
+	UpdateTaskStatus(id string, status models.TaskStatus) error
+	UpdateTaskAssignment(id string, assignedToDeskID string) error
+
 	// Notification methods
 	CreateNotification(notif *models.Notification) error
 	GetNotification(id string) (*models.Notification, error)
@@ -196,6 +203,13 @@ func (s *Server) setupRoutes() {
 		// Via routing endpoints
 		protected.POST("/mivs/:id/via/approve", s.approveViaRouting)
 		protected.POST("/mivs/:id/via/reject", s.rejectViaRouting)
+
+		// Task endpoints
+		protected.GET("/tasks", s.listTasks)
+		protected.GET("/tasks/:id", s.getTask)
+		protected.POST("/tasks", s.createTask)
+		protected.PUT("/tasks/:id/status", s.updateTaskStatus)
+		protected.PUT("/tasks/:id/assign", s.assignTask)
 
 		// Notification endpoints
 		protected.GET("/notifications", s.listNotifications)

@@ -166,6 +166,71 @@ func TestUploadAttachment_ReturnsAttachmentMetadata(t *testing.T) {
 	}
 }
 
+func TestTaskLifecycle_CreateListAndUpdateStatus(t *testing.T) {
+	server, token, _, deskID := newAuthenticatedTestServer(t)
+
+	createReq := httptest.NewRequest(http.MethodPost, "/api/tasks?desk_id="+deskID, bytes.NewBufferString(`{"title":"Pick up milk","description":"Grab two liters","location":"Corner Market","contact_name":"Store Clerk","scheduled_for":"2025-12-02T09:00:00Z"}`))
+	createReq.Header.Set("Content-Type", "application/json")
+	createReq.Header.Set("Authorization", "Bearer "+token)
+	createReq.Host = "localhost:8080"
+
+	createRec := httptest.NewRecorder()
+	server.router.ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("expected task creation to succeed, got %d: %s", createRec.Code, createRec.Body.String())
+	}
+
+	var created map[string]interface{}
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("failed to parse created task: %v", err)
+	}
+	if created["title"] != "Pick up milk" {
+		t.Fatalf("expected title to be preserved, got %v", created["title"])
+	}
+	id, ok := created["id"].(string)
+	if !ok || id == "" {
+		t.Fatalf("expected task id in response, got %v", created["id"])
+	}
+
+	listReq := httptest.NewRequest(http.MethodGet, "/api/tasks?desk_id="+deskID, nil)
+	listReq.Header.Set("Authorization", "Bearer "+token)
+	listReq.Host = "localhost:8080"
+
+	listRec := httptest.NewRecorder()
+	server.router.ServeHTTP(listRec, listReq)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("expected listing tasks to succeed, got %d: %s", listRec.Code, listRec.Body.String())
+	}
+
+	var listResp map[string]interface{}
+	if err := json.Unmarshal(listRec.Body.Bytes(), &listResp); err != nil {
+		t.Fatalf("failed to parse task list: %v", err)
+	}
+	items, ok := listResp["tasks"].([]interface{})
+	if !ok || len(items) == 0 {
+		t.Fatalf("expected task list to contain an item, got %v", listResp)
+	}
+
+	updateReq := httptest.NewRequest(http.MethodPut, "/api/tasks/"+id+"/status?desk_id="+deskID, bytes.NewBufferString(`{"status":"accepted"}`))
+	updateReq.Header.Set("Content-Type", "application/json")
+	updateReq.Header.Set("Authorization", "Bearer "+token)
+	updateReq.Host = "localhost:8080"
+
+	updateRec := httptest.NewRecorder()
+	server.router.ServeHTTP(updateRec, updateReq)
+	if updateRec.Code != http.StatusOK {
+		t.Fatalf("expected task status update to succeed, got %d: %s", updateRec.Code, updateRec.Body.String())
+	}
+
+	var updated map[string]interface{}
+	if err := json.Unmarshal(updateRec.Body.Bytes(), &updated); err != nil {
+		t.Fatalf("failed to parse updated task: %v", err)
+	}
+	if updated["status"] != "accepted" {
+		t.Fatalf("expected task status to be accepted, got %v", updated["status"])
+	}
+}
+
 func TestDownloadAttachment_ReturnsFileContents(t *testing.T) {
 	server, token, _, deskID := newAuthenticatedTestServer(t)
 	tmpDir := t.TempDir()
