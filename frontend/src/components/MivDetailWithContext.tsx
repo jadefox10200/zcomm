@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { CKEditor } from "@ckeditor/ckeditor5-react";
 import ClassicEditor from "@ckeditor/ckeditor5-build-classic";
+import { decodeBase64, decodeUTF8, encodeBase64, encodeUTF8 } from "tweetnacl-util";
 import {
   ConversationMiv,
   GetConversationResponse,
@@ -151,6 +152,11 @@ function MivDetailWithContext({
       setDecryptionError(null);
 
       try {
+        if (!selectedMiv.is_encrypted) {
+          setDecryptedBody(encodeUTF8(decodeBase64(selectedMiv.body)));
+          return;
+        }
+
         // Import crypto utilities
         const { getPrivateKey, decryptMessage: decrypt } = await import(
           "../utils/crypto"
@@ -283,7 +289,7 @@ function MivDetailWithContext({
       arrow_to: recipientId,
       type: "MIV",
       subject: selectedMiv.subject,
-      body: btoa(replyBody),
+      body: encodeBase64(decodeUTF8(replyBody)),
       state: "SENT" as any,
       created_at: new Date().toISOString(),
       is_encrypted: false,
@@ -353,7 +359,7 @@ function MivDetailWithContext({
       arrow_to: recipientId,
       type: "MIV",
       subject: selectedMiv.subject,
-      body: btoa(messageToSend),
+      body: encodeBase64(decodeUTF8(messageToSend)),
       state: "SENT" as any,
       created_at: new Date().toISOString(),
       is_encrypted: false,
