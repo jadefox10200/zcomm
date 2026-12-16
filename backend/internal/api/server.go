@@ -81,8 +81,8 @@ type StorageBackend interface {
 	CreateTask(task *models.Task) error
 	GetTask(id string) (*models.Task, error)
 	ListTasksByDesk(deskID string, date string) ([]*models.Task, error)
-	UpdateTaskStatus(id string, status models.TaskStatus) error
-	UpdateTaskAssignment(id string, assignedToDeskID string) error
+	UpdateTaskStatus(id string, status, expectedStatus models.TaskStatus, expectedAssignedDeskID string) (bool, error)
+	UpdateTaskAssignment(id string, assignedToDeskID, expectedAssignedDeskID string, allowedStatuses []models.TaskStatus) (bool, error)
 
 	// Notification methods
 	CreateNotification(notif *models.Notification) error

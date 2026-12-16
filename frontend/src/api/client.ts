@@ -41,9 +41,11 @@ export type ApiTarget = "live" | "local";
 export const API_TARGET_STORAGE_KEY = "zcomm_api_target";
 
 export const getStoredApiTarget = (): ApiTarget => {
-  if (typeof window === "undefined") return "local";
+  if (typeof window === "undefined") return Capacitor.isNativePlatform() ? "live" : "local";
   const stored = window.localStorage.getItem(API_TARGET_STORAGE_KEY);
-  return stored === "live" ? "live" : "local";
+  if (stored === "live" || stored === "local") return stored;
+  if (Capacitor.isNativePlatform()) return "live";
+  return /(^|\.)zcommapp\.com$/i.test(window.location.hostname) ? "live" : "local";
 };
 
 export const setStoredApiTarget = (target: ApiTarget): void => {
@@ -58,13 +60,14 @@ const resolveApiBaseUrl = (): string => {
   const host = typeof window !== "undefined" ? window.location.hostname : "";
   const isProductionHost = /(^|\.)zcommapp\.com$/i.test(host);
 
-  const storedTarget = getStoredApiTarget();
-  if (storedTarget === "local") {
-    return "http://localhost:8080/api";
-  }
-
-  if (storedTarget === "live") {
-    return "https://zcommapp.com/api";
+  if (typeof window !== "undefined") {
+    const storedTarget = window.localStorage.getItem(API_TARGET_STORAGE_KEY);
+    if (storedTarget === "local") {
+      return "http://localhost:8080/api";
+    }
+    if (storedTarget === "live") {
+      return "https://zcommapp.com/api";
+    }
   }
 
   if (envUrl) {
@@ -89,6 +92,10 @@ const resolveApiBaseUrl = (): string => {
     // Only production web host should use same-origin API proxy.
     if (isProductionHost) {
       return "/api";
+    }
+
+    if (/^(localhost|127\.0\.0\.1|::1)$/i.test(host)) {
+      return "http://localhost:8080/api";
     }
 
     // Local/LAN static serving (serve -s build) has no API proxy.

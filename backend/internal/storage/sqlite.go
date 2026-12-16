@@ -1173,20 +1173,44 @@ func (s *SQLiteStorage) ListTasksByDesk(deskID string, date string) ([]*models.T
 	return tasks, rows.Err()
 }
 
-func (s *SQLiteStorage) UpdateTaskStatus(id string, status models.TaskStatus) error {
-	_, err := s.db.Exec("UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?", status, time.Now(), id)
-	return err
+func (s *SQLiteStorage) UpdateTaskStatus(id string, status, expectedStatus models.TaskStatus, expectedAssignedDeskID string) (bool, error) {
+	result, err := s.db.Exec(
+		"UPDATE tasks SET status = ?, updated_at = ? WHERE id = ? AND status = ? AND assigned_to_desk_id = ?",
+		status,
+		time.Now(),
+		id,
+		expectedStatus,
+		expectedAssignedDeskID,
+	)
+	if err != nil {
+		return false, err
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rowsAffected == 1, nil
 }
 
-func (s *SQLiteStorage) UpdateTaskAssignment(id string, assignedToDeskID string) error {
-	_, err := s.db.Exec(
-		"UPDATE tasks SET assigned_to_desk_id = ?, status = ?, updated_at = ? WHERE id = ?",
+func (s *SQLiteStorage) UpdateTaskAssignment(id string, assignedToDeskID, expectedAssignedDeskID string, allowedStatuses []models.TaskStatus) (bool, error) {
+	result, err := s.db.Exec(
+		"UPDATE tasks SET assigned_to_desk_id = ?, status = ?, updated_at = ? WHERE id = ? AND assigned_to_desk_id = ? AND status IN (?, ?)",
 		assignedToDeskID,
 		models.TaskStatusProposed,
 		time.Now(),
 		id,
+		expectedAssignedDeskID,
+		allowedStatuses[0],
+		allowedStatuses[1],
 	)
-	return err
+	if err != nil {
+		return false, err
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rowsAffected == 1, nil
 }
 
 // Notification methods
