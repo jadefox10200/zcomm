@@ -187,6 +187,7 @@ export interface ConversationMiv {
   via_rejection?: string;
   rejected_miv_id?: string;
   attachments?: Attachment[];
+  attached_tasks?: Task[];
 }
 
 export interface Attachment {
@@ -241,6 +242,40 @@ export interface ListConversationsResponse {
 export interface GetConversationResponse {
   conversation: Conversation;
   mivs: ConversationMiv[];
+}
+
+export type TaskStatus = "proposed" | "accepted" | "rejected" | "completed";
+
+export interface Task {
+  id: string;
+  dispatch_id?: string;
+  title: string;
+  description?: string;
+  location?: string;
+  contact_name?: string;
+  contact_phone?: string;
+  scheduled_for?: string;
+  assigned_to_desk_id?: string;
+  created_by_desk_id?: string;
+  status: TaskStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateTaskRequest {
+  dispatch_id?: string;
+  title: string;
+  description?: string;
+  location?: string;
+  contact_name?: string;
+  contact_phone?: string;
+  scheduled_for?: string;
+  assigned_to_desk_id?: string;
+  created_by_desk_id?: string;
+}
+
+export interface ListTasksResponse {
+  tasks: Task[];
 }
 
 // Notification types

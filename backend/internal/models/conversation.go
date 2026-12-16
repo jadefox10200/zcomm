@@ -131,3 +131,58 @@ type GetConversationResponse struct {
 	Conversation *Conversation      `json:"conversation"`
 	Mivs         []*ConversationMiv `json:"mivs"`
 }
+
+// TaskStatus represents the lifecycle state of a task.
+type TaskStatus string
+
+const (
+	TaskStatusProposed TaskStatus = "proposed"
+	TaskStatusAccepted TaskStatus = "accepted"
+	TaskStatusRejected TaskStatus = "rejected"
+	TaskStatusCompleted TaskStatus = "completed"
+)
+
+// Task is a scheduled work item attached to a dispatch thread.
+type Task struct {
+	ID               string     `json:"id"`
+	DispatchID       string     `json:"dispatch_id,omitempty"`
+	Title            string     `json:"title"`
+	Description      string     `json:"description,omitempty"`
+	Location         string     `json:"location,omitempty"`
+	ContactName      string     `json:"contact_name,omitempty"`
+	ContactPhone     string     `json:"contact_phone,omitempty"`
+	ScheduledFor     time.Time  `json:"scheduled_for,omitempty"`
+	AssignedToDeskID string     `json:"assigned_to_desk_id,omitempty"`
+	CreatedByDeskID  string     `json:"created_by_desk_id,omitempty"`
+	Status           TaskStatus `json:"status"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+// CreateTaskRequest is the payload used to create a task from a dispatch.
+type CreateTaskRequest struct {
+	DispatchID       string     `json:"dispatch_id,omitempty"`
+	Title            string     `json:"title" binding:"required"`
+	Description      string     `json:"description,omitempty"`
+	Location         string     `json:"location,omitempty"`
+	ContactName      string     `json:"contact_name,omitempty"`
+	ContactPhone     string     `json:"contact_phone,omitempty"`
+	ScheduledFor     time.Time  `json:"scheduled_for,omitempty"`
+	AssignedToDeskID string     `json:"assigned_to_desk_id,omitempty"`
+	CreatedByDeskID  string     `json:"created_by_desk_id,omitempty"`
+}
+
+// UpdateTaskStatusRequest updates the lifecycle state of a task.
+type UpdateTaskStatusRequest struct {
+	Status TaskStatus `json:"status" binding:"required"`
+}
+
+// UpdateTaskAssignmentRequest reassigns a task to another desk.
+type UpdateTaskAssignmentRequest struct {
+	AssignedToDeskID string `json:"assigned_to_desk_id" binding:"required"`
+}
+
+// ListTasksResponse is a list of tasks for a desk and/or date.
+type ListTasksResponse struct {
+	Tasks []*Task `json:"tasks"`
+}

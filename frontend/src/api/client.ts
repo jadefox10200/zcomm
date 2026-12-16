@@ -25,6 +25,10 @@ import {
   UpdateContactRequest,
   ListContactsResponse,
   UploadFileResponse,
+  Task,
+  CreateTaskRequest,
+  ListTasksResponse,
+  TaskStatus,
 } from "../types";
 import { Capacitor } from "@capacitor/core";
 
@@ -32,11 +36,39 @@ const normalizeBaseUrl = (url: string): string => url.replace(/\/+$/, "");
 
 const isAbsoluteHttpUrl = (url: string): boolean => /^https?:\/\//i.test(url);
 
+export type ApiTarget = "live" | "local";
+
+export const API_TARGET_STORAGE_KEY = "zcomm_api_target";
+
+export const getStoredApiTarget = (): ApiTarget => {
+  if (typeof window === "undefined") return Capacitor.isNativePlatform() ? "live" : "local";
+  const stored = window.localStorage.getItem(API_TARGET_STORAGE_KEY);
+  if (stored === "live" || stored === "local") return stored;
+  if (Capacitor.isNativePlatform()) return "live";
+  return /(^|\.)zcommapp\.com$/i.test(window.location.hostname) ? "live" : "local";
+};
+
+export const setStoredApiTarget = (target: ApiTarget): void => {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(API_TARGET_STORAGE_KEY, target);
+  window.location.reload();
+};
+
 const resolveApiBaseUrl = (): string => {
   const envUrl = process.env.REACT_APP_API_URL?.trim();
   const isNativeRuntime = Capacitor.isNativePlatform();
   const host = typeof window !== "undefined" ? window.location.hostname : "";
   const isProductionHost = /(^|\.)zcommapp\.com$/i.test(host);
+
+  if (typeof window !== "undefined") {
+    const storedTarget = window.localStorage.getItem(API_TARGET_STORAGE_KEY);
+    if (storedTarget === "local") {
+      return "http://localhost:8080/api";
+    }
+    if (storedTarget === "live") {
+      return "https://zcommapp.com/api";
+    }
+  }
 
   if (envUrl) {
     if (isAbsoluteHttpUrl(envUrl)) {
@@ -62,6 +94,10 @@ const resolveApiBaseUrl = (): string => {
       return "/api";
     }
 
+    if (/^(localhost|127\.0\.0\.1|::1)$/i.test(host)) {
+      return "http://localhost:8080/api";
+    }
+
     // Local/LAN static serving (serve -s build) has no API proxy.
     return "https://zcommapp.com/api";
   }
@@ -70,7 +106,9 @@ const resolveApiBaseUrl = (): string => {
   return "https://zcommapp.com/api";
 };
 
-const API_BASE_URL = resolveApiBaseUrl();
+export const getApiBaseUrl = (): string => resolveApiBaseUrl();
+
+const API_BASE_URL = getApiBaseUrl();
 
 let authRedirectInProgress = false;
 
@@ -607,6 +645,75 @@ export const deleteCcMiv = async (
     handleAuthError(response);
     throw new Error("Failed to delete CC");
   }
+};
+
+// Task API
+export const listTasks = async (
+  deskId: string,
+  date?: string
+): Promise<ListTasksResponse> => {
+  const query = new URLSearchParams({ desk_id: deskId });
+  if (date) query.set("date", date);
+
+  const response = await fetch(`${API_BASE_URL}/tasks?${query.toString()}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) {
+    handleAuthError(response);
+    throw new Error("Failed to fetch tasks");
+  }
+  return response.json();
+};
+
+export const createTask = async (
+  deskId: string,
+  request: CreateTaskRequest
+): Promise<Task> => {
+  const response = await fetch(`${API_BASE_URL}/tasks?desk_id=${deskId}`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(request),
+  });
+  if (!response.ok) {
+    handleAuthError(response);
+    const errorData = await response.json().catch(() => ({ error: "Failed to create task" }));
+    throw new Error(errorData.error || "Failed to create task");
+  }
+  return response.json();
+};
+
+export const updateTaskStatus = async (
+  taskId: string,
+  status: TaskStatus
+): Promise<Task> => {
+  const response = await fetch(`${API_BASE_URL}/tasks/${taskId}/status`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ status }),
+  });
+  if (!response.ok) {
+    handleAuthError(response);
+    const errorData = await response.json().catch(() => ({ error: "Failed to update task" }));
+    throw new Error(errorData.error || "Failed to update task");
+  }
+  return response.json();
+};
+
+export const assignTask = async (
+  taskId: string,
+  assignedToDeskId: string
+): Promise<Task> => {
+  const response = await fetch(`${API_BASE_URL}/tasks/${taskId}/assign`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ assigned_to_desk_id: assignedToDeskId }),
+  });
+  if (!response.ok) {
+    handleAuthError(response);
+    const errorData = await response.json().catch(() => ({ error: "Failed to send task" }));
+    throw new Error(errorData.error || "Failed to send task");
+  }
+  return response.json();
 };
 
 // Mark miv as read

@@ -12,6 +12,7 @@ import ContactManager from "./components/ContactManager";
 import Settings from "./components/Settings";
 import Toast from "./components/Toast";
 import AdminPanel from "./components/AdminPanel";
+import BattlePlanView from "./components/BattlePlanView";
 import {
   Account,
   Desk,
@@ -34,6 +35,7 @@ type View =
   | "compose"
   | "notifications"
   | "contacts"
+  | "battle-plan"
   | "settings"
   | "admin";
 
@@ -1192,6 +1194,16 @@ function App() {
             >
               👥 Contacts
             </button>
+            <button
+              className={currentView === "battle-plan" ? "active" : ""}
+              onClick={() => {
+                setCurrentView("battle-plan");
+                setSelectedMiv(null);
+                setMobileMenuOpen(false);
+              }}
+            >
+              📅 Battle Plan
+            </button>
             {/* Notifications sidebar button is temporarily hidden until the feature is fixed
             <button
               className={currentView === "notifications" ? "active" : ""}
@@ -1295,6 +1307,8 @@ function App() {
           </div>
         ) : currentView === "contacts" ? (
           <ContactManager deskId={activeDesk.id} />
+        ) : currentView === "battle-plan" ? (
+          <BattlePlanView deskId={activeDesk.id} contacts={contacts} />
         ) : currentView === "baskets" ? (
           <>
             <div

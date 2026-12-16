@@ -1874,6 +1874,299 @@ func (s *Server) forgetMiv(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Miv forgotten successfully", "miv": miv})
 }
 
+// Task handlers
+
+func (s *Server) listTasks(c *gin.Context) {
+	account, err := s.getAuthenticatedAccount(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	requestedDeskID := strings.TrimSpace(c.Query("desk_id"))
+	if requestedDeskID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "desk_id is required"})
+		return
+	}
+	deskID, err := s.resolveOwnedDeskID(account, requestedDeskID)
+	if err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
+
+	date := c.Query("date")
+	tasks, err := s.storage.ListTasksByDesk(deskID, date)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, models.ListTasksResponse{Tasks: tasks})
+}
+
+func (s *Server) getTask(c *gin.Context) {
+	taskID := c.Param("id")
+	task, err := s.storage.GetTask(taskID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+	account, err := s.getAuthenticatedAccount(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+	if !s.accountOwnsTaskDesk(account, task) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Task does not belong to this account"})
+		return
+	}
+
+	c.JSON(http.StatusOK, task)
+}
+
+func (s *Server) createTask(c *gin.Context) {
+	account, err := s.getAuthenticatedAccount(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	requestedDeskID := strings.TrimSpace(c.Query("desk_id"))
+	if requestedDeskID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "desk_id is required"})
+		return
+	}
+	deskID, err := s.resolveOwnedDeskID(account, requestedDeskID)
+	if err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
+
+	var req models.CreateTaskRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if strings.TrimSpace(req.Title) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
+		return
+	}
+
+	task := &models.Task{
+		DispatchID:       req.DispatchID,
+		Title:            strings.TrimSpace(req.Title),
+		Description:      strings.TrimSpace(req.Description),
+		Location:         strings.TrimSpace(req.Location),
+		ContactName:      strings.TrimSpace(req.ContactName),
+		ContactPhone:     strings.TrimSpace(req.ContactPhone),
+		ScheduledFor:     req.ScheduledFor,
+		AssignedToDeskID: deskID,
+		CreatedByDeskID:  deskID,
+		Status:           models.TaskStatusProposed,
+	}
+
+	if err := s.storage.CreateTask(task); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create task"})
+		return
+	}
+
+	c.JSON(http.StatusCreated, task)
+}
+
+func (s *Server) updateTaskStatus(c *gin.Context) {
+	taskID := c.Param("id")
+	var req models.UpdateTaskStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if !isValidTaskStatus(req.Status) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid task status"})
+		return
+	}
+
+	task, err := s.storage.GetTask(taskID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+	account, err := s.getAuthenticatedAccount(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	actionDeskID, err := s.resolveTaskActionDeskID(c, account)
+	if err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
+
+	if req.Status == models.TaskStatusAccepted || req.Status == models.TaskStatusRejected {
+		if actionDeskID != task.AssignedToDeskID {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Only the assigned desk can accept or reject this task"})
+			return
+		}
+		if task.Status != models.TaskStatusProposed {
+			c.JSON(http.StatusConflict, gin.H{"error": "Task response no longer applies"})
+			return
+		}
+	}
+	if req.Status == models.TaskStatusCompleted {
+		if actionDeskID != task.AssignedToDeskID {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Only the assigned desk can complete this task"})
+			return
+		}
+		if task.Status != models.TaskStatusAccepted {
+			c.JSON(http.StatusConflict, gin.H{"error": "Task must be accepted before completion"})
+			return
+		}
+	}
+	if req.Status == models.TaskStatusProposed {
+		if actionDeskID != task.CreatedByDeskID {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Only the task creator can reopen this task"})
+			return
+		}
+		if task.Status != models.TaskStatusRejected {
+			c.JSON(http.StatusConflict, gin.H{"error": "Only a rejected task can be reopened"})
+			return
+		}
+	}
+	if actionDeskID != task.CreatedByDeskID && actionDeskID != task.AssignedToDeskID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Task does not belong to this account"})
+		return
+	}
+
+	expectedStatus := models.TaskStatusProposed
+	switch req.Status {
+	case models.TaskStatusCompleted:
+		expectedStatus = models.TaskStatusAccepted
+	case models.TaskStatusProposed:
+		expectedStatus = models.TaskStatusRejected
+	}
+
+	updated, err := s.storage.UpdateTaskStatus(taskID, req.Status, expectedStatus, task.AssignedToDeskID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+	if !updated {
+		c.JSON(http.StatusConflict, gin.H{"error": "Task status changed concurrently"})
+		return
+	}
+
+	task, err = s.storage.GetTask(taskID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch updated task"})
+		return
+	}
+
+	c.JSON(http.StatusOK, task)
+}
+
+func (s *Server) assignTask(c *gin.Context) {
+	taskID := c.Param("id")
+	var req models.UpdateTaskAssignmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	assignedToDeskID := strings.TrimSpace(req.AssignedToDeskID)
+	if assignedToDeskID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "assigned_to_desk_id is required"})
+		return
+	}
+
+	task, err := s.storage.GetTask(taskID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+	account, err := s.getAuthenticatedAccount(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+	actionDeskID, err := s.resolveTaskActionDeskID(c, account)
+	if err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
+	if task.CreatedByDeskID == "" || actionDeskID != task.CreatedByDeskID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only the task creator can assign this task"})
+		return
+	}
+	if task.Status != models.TaskStatusProposed && task.Status != models.TaskStatusRejected {
+		c.JSON(http.StatusConflict, gin.H{"error": "Only proposed or rejected tasks can be reassigned"})
+		return
+	}
+
+	targetDesk, err := s.storage.GetDesk(crypto.NormalizeDeskID(assignedToDeskID))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Assigned desk not found"})
+		return
+	}
+	if crypto.NormalizeDeskID(targetDesk.ID) == crypto.NormalizeDeskID(task.CreatedByDeskID) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Choose a different desk before sending this task"})
+		return
+	}
+
+	updated, err := s.storage.UpdateTaskAssignment(
+		taskID,
+		targetDesk.ID,
+		task.AssignedToDeskID,
+		[]models.TaskStatus{models.TaskStatusProposed, models.TaskStatusRejected},
+	)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+	if !updated {
+		c.JSON(http.StatusConflict, gin.H{"error": "Task assignment changed concurrently"})
+		return
+	}
+
+	task, err = s.storage.GetTask(taskID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch updated task"})
+		return
+	}
+
+	c.JSON(http.StatusOK, task)
+}
+
+func (s *Server) resolveTaskActionDeskID(c *gin.Context, account *models.Account) (string, error) {
+	requestedDeskID := strings.TrimSpace(c.Query("desk_id"))
+	if requestedDeskID == "" {
+		requestedDeskID = account.ActiveDesk
+	}
+	return s.resolveOwnedDeskID(account, requestedDeskID)
+}
+
+func isValidTaskStatus(status models.TaskStatus) bool {
+	switch status {
+	case models.TaskStatusProposed, models.TaskStatusAccepted, models.TaskStatusRejected, models.TaskStatusCompleted:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Server) accountOwnsDesk(account *models.Account, deskID string) bool {
+	normalizedDeskID := crypto.NormalizeDeskID(deskID)
+	if normalizedDeskID == "" {
+		return false
+	}
+	desk, err := s.storage.GetDesk(normalizedDeskID)
+	return err == nil && desk.AccountID == account.ID
+}
+
+func (s *Server) accountOwnsTaskDesk(account *models.Account, task *models.Task) bool {
+	return s.accountOwnsDesk(account, task.AssignedToDeskID) ||
+		s.accountOwnsDesk(account, task.CreatedByDeskID)
+}
+
 // Contact handlers
 
 func (s *Server) createContact(c *gin.Context) {

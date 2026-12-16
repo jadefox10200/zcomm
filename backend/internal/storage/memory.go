@@ -30,12 +30,15 @@ type MemoryStorage struct {
 	contactsByDesk      map[string][]*models.Contact         // deskID -> []Contact
 	attachments         map[string]*models.Attachment        // attachmentID -> Attachment
 	attachmentsByConv   map[string][]*models.Attachment      // conversationID -> []Attachment
+	tasks               map[string]*models.Task              // taskID -> Task
+	tasksByDesk         map[string][]*models.Task            // deskID -> []Task
 
 	accountCounter         int
 	conversationCounter    int
 	conversationMivCounter int
 	notificationCounter    int
 	contactCounter         int
+	taskCounter            int
 
 	mu sync.RWMutex
 }
@@ -56,6 +59,8 @@ func NewMemoryStorage() *MemoryStorage {
 		contactsByDesk:      make(map[string][]*models.Contact),
 		attachments:         make(map[string]*models.Attachment),
 		attachmentsByConv:   make(map[string][]*models.Attachment),
+		tasks:               make(map[string]*models.Task),
+		tasksByDesk:         make(map[string][]*models.Task),
 	}
 }
 
@@ -975,4 +980,129 @@ func (s *MemoryStorage) GetContactByDeskIDRef(deskID, deskIDRef string) (*models
 	}
 
 	return nil, fmt.Errorf("contact not found for desk ID: %s", deskIDRef)
+}
+
+// Task storage methods
+
+func (s *MemoryStorage) CreateTask(task *models.Task) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if task.ID == "" {
+		s.taskCounter++
+		task.ID = fmt.Sprintf("task-%d", s.taskCounter)
+	}
+	if task.Status == "" {
+		task.Status = models.TaskStatusProposed
+	}
+	if task.CreatedAt.IsZero() {
+		task.CreatedAt = time.Now()
+	}
+	task.UpdatedAt = time.Now()
+
+	s.tasks[task.ID] = task
+	if task.AssignedToDeskID != "" {
+		s.tasksByDesk[task.AssignedToDeskID] = append(s.tasksByDesk[task.AssignedToDeskID], task)
+	}
+	if task.CreatedByDeskID != "" && task.CreatedByDeskID != task.AssignedToDeskID {
+		s.tasksByDesk[task.CreatedByDeskID] = append(s.tasksByDesk[task.CreatedByDeskID], task)
+	}
+
+	return nil
+}
+
+func (s *MemoryStorage) GetTask(id string) (*models.Task, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	task, exists := s.tasks[id]
+	if !exists {
+		return nil, fmt.Errorf("task not found: %s", id)
+	}
+
+	return task, nil
+}
+
+func (s *MemoryStorage) ListTasksByDesk(deskID string, date string) ([]*models.Task, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var result []*models.Task
+	for _, task := range s.tasks {
+		if task.AssignedToDeskID != deskID && task.CreatedByDeskID != deskID {
+			continue
+		}
+		if date != "" && !task.ScheduledFor.IsZero() {
+			if task.ScheduledFor.Format("2006-01-02") != date {
+				continue
+			}
+		} else if date != "" && task.ScheduledFor.IsZero() {
+			continue
+		}
+		result = append(result, task)
+	}
+
+	return result, nil
+}
+
+func (s *MemoryStorage) UpdateTaskStatus(id string, status, expectedStatus models.TaskStatus, expectedAssignedDeskID string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	task, exists := s.tasks[id]
+	if !exists {
+		return false, fmt.Errorf("task not found: %s", id)
+	}
+	if task.Status != expectedStatus {
+		return false, nil
+	}
+	if task.AssignedToDeskID != expectedAssignedDeskID {
+		return false, nil
+	}
+
+	task.Status = status
+	task.UpdatedAt = time.Now()
+	return true, nil
+}
+
+func (s *MemoryStorage) UpdateTaskAssignment(id string, assignedToDeskID, expectedAssignedDeskID string, allowedStatuses []models.TaskStatus) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	task, exists := s.tasks[id]
+	if !exists {
+		return false, fmt.Errorf("task not found: %s", id)
+	}
+	if task.AssignedToDeskID != expectedAssignedDeskID {
+		return false, nil
+	}
+	statusAllowed := false
+	for _, status := range allowedStatuses {
+		if task.Status == status {
+			statusAllowed = true
+			break
+		}
+	}
+	if !statusAllowed {
+		return false, nil
+	}
+
+	if task.AssignedToDeskID != "" {
+		s.tasksByDesk[task.AssignedToDeskID] = removeTaskFromDesk(s.tasksByDesk[task.AssignedToDeskID], task.ID)
+	}
+	task.AssignedToDeskID = assignedToDeskID
+	task.Status = models.TaskStatusProposed
+	task.UpdatedAt = time.Now()
+	s.tasksByDesk[assignedToDeskID] = append(s.tasksByDesk[assignedToDeskID], task)
+	return true, nil
+}
+
+func removeTaskFromDesk(tasks []*models.Task, taskID string) []*models.Task {
+	filtered := tasks[:0]
+	for _, task := range tasks {
+		if task.ID != taskID {
+			filtered = append(filtered, task)
+		}
+	}
+	return filtered
 }

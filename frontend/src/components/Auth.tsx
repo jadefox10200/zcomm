@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getApiBaseUrl } from '../api/client';
 import { RegisterRequest } from '../types';
 import './Auth.css';
 
@@ -70,8 +71,8 @@ function Auth({ onLogin, onRegister }: AuthProps) {
     setLoading(true);
 
     try {
-      // TODO: Implement password recovery API call
-      const response = await fetch('http://localhost:8080/api/accounts/recover-password', {
+      const baseUrl = getApiBaseUrl();
+      const response = await fetch(`${baseUrl}/accounts/recover-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

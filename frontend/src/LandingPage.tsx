@@ -1,4 +1,5 @@
 import React from "react";
+import { getStoredApiTarget, setStoredApiTarget } from "./api/client";
 import "./LandingPage.css";
 
 interface LandingPageProps {
@@ -6,11 +7,57 @@ interface LandingPageProps {
 }
 
 const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
+  const currentTarget = getStoredApiTarget();
+
+  const handleTargetChange = (target: "live" | "local") => {
+    setStoredApiTarget(target);
+  };
+
   return (
     <div className="landing-page">
       <header className="landing-header">
         <div className="landing-logo">Zcomm</div>
-        <button className="landing-login-btn" onClick={onLoginClick}>Login</button>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+          <div
+            style={{
+              display: "flex",
+              border: "1px solid rgba(0,0,0,0.12)",
+              borderRadius: "999px",
+              background: "rgba(255,255,255,0.7)",
+              overflow: "hidden",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => handleTargetChange("live")}
+              style={{
+                border: "none",
+                background: currentTarget === "live" ? "#1f5eff" : "transparent",
+                color: currentTarget === "live" ? "white" : "#1a1a1a",
+                padding: "0.45rem 0.85rem",
+                cursor: "pointer",
+                fontWeight: 600,
+              }}
+            >
+              Live
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTargetChange("local")}
+              style={{
+                border: "none",
+                background: currentTarget === "local" ? "#1f5eff" : "transparent",
+                color: currentTarget === "local" ? "white" : "#1a1a1a",
+                padding: "0.45rem 0.85rem",
+                cursor: "pointer",
+                fontWeight: 600,
+              }}
+            >
+              Local
+            </button>
+          </div>
+          <button className="landing-login-btn" onClick={onLoginClick}>Login</button>
+        </div>
       </header>
       <main className="landing-main">
         <h1>Welcome to Zcomm</h1>
