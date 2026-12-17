@@ -2915,7 +2915,7 @@ func (s *Server) rejectViaRouting(c *gin.Context) {
 		Subject:        fmt.Sprintf("REJECTED: %s", miv.Subject),
 		Body:           base64.StdEncoding.EncodeToString([]byte(rejectionBody)),
 		State:          models.StateSENT, // Rejector sees it in SENT basket
-		IsEncrypted:    true,
+		IsEncrypted:    false,
 		IsAck:          true, // Set as ACK - allows deletion without reply
 		FontFamily:     miv.FontFamily,
 		FontSize:       miv.FontSize,

@@ -54,7 +54,46 @@ func NewSQLiteStorage(dbPath string) (*SQLiteStorage, error) {
 		return nil, fmt.Errorf("failed to migrate accounts schema: %w", err)
 	}
 
+	if err := migrateConversationEncryptionFlags(db); err != nil {
+		return nil, fmt.Errorf("failed to migrate conversation encryption flags: %w", err)
+	}
+
 	return &SQLiteStorage{db: db}, nil
+}
+
+func migrateConversationEncryptionFlags(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY)`); err != nil {
+		return err
+	}
+	result, err := tx.Exec(`INSERT INTO schema_migrations (name) VALUES (?) ON CONFLICT DO NOTHING`, "conversation_encryption_flags")
+	if err != nil {
+		return err
+	}
+	inserted, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if inserted == 1 {
+		// Legacy writes omitted this flag. Only the rejection sender and CC
+		// copies were stored as base64 text rather than encrypted message bodies.
+		_, err = tx.Exec(`
+			UPDATE conversation_mivs SET is_encrypted = 1
+			WHERE is_encrypted = 0 AND NOT (
+				COALESCE(rejected_miv_id, '') != '' AND
+				(owner = from_desk_id OR (type = 'CC' AND is_via_rejected = 1))
+			)
+		`)
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func ensureAccountsSchema(db *sql.DB) error {
@@ -589,11 +628,11 @@ func (s *SQLiteStorage) CreateConversationMiv(miv *models.ConversationMiv) error
 
 	_, err = s.db.Exec(`
 		INSERT INTO conversation_mivs (id, conversation_id, owner, seq_no, from_desk_id, to_desk_id, arrow_to, subject, body, state, type, 
-			font_family, font_size, line_height, is_ack, is_forgotten, deleted, read_at, cc, via, via_index, is_via_rejected, via_rejected_by, 
+			font_family, font_size, line_height, is_encrypted, is_ack, is_forgotten, deleted, read_at, cc, via, via_index, is_via_rejected, via_rejected_by,
 			via_rejection, rejected_miv_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, miv.ID, miv.ConversationID, miv.Owner, miv.SeqNo, miv.From, miv.To, miv.ArrowTo, miv.Subject, miv.Body, miv.State, miv.Type,
-		fontFamily, fontSize, lineHeight, miv.IsAck, miv.IsForgotten, miv.Deleted, miv.ReadAt, string(ccJSON), string(viaJSON), miv.ViaIndex,
+		fontFamily, fontSize, lineHeight, miv.IsEncrypted, miv.IsAck, miv.IsForgotten, miv.Deleted, miv.ReadAt, string(ccJSON), string(viaJSON), miv.ViaIndex,
 		miv.IsViaRejected, miv.ViaRejectedBy, miv.ViaRejection, miv.RejectedMivID, miv.CreatedAt)
 
 	if err != nil {
@@ -740,10 +779,10 @@ func (s *SQLiteStorage) GetConversationMiv(mivID string) (*models.ConversationMi
 
 	err := s.db.QueryRow(`
 		SELECT id, conversation_id, owner, seq_no, from_desk_id, to_desk_id, arrow_to, subject, body, state, type, font_family, font_size, line_height,
-			is_ack, is_forgotten, deleted, read_at, cc, via, via_index, is_via_rejected, via_rejected_by, via_rejection, rejected_miv_id, created_at
+			is_encrypted, is_ack, is_forgotten, deleted, read_at, cc, via, via_index, is_via_rejected, via_rejected_by, via_rejection, rejected_miv_id, created_at
 		FROM conversation_mivs WHERE id = ? AND deleted = 0
 	`, mivID).Scan(&miv.ID, &miv.ConversationID, &miv.Owner, &miv.SeqNo, &miv.From, &miv.To, &miv.ArrowTo, &miv.Subject, &miv.Body, &miv.State,
-		&miv.Type, &fontFamily, &fontSize, &lineHeight, &miv.IsAck, &miv.IsForgotten, &miv.Deleted, &readAt, &ccJSON, &viaJSON, &miv.ViaIndex,
+		&miv.Type, &fontFamily, &fontSize, &lineHeight, &miv.IsEncrypted, &miv.IsAck, &miv.IsForgotten, &miv.Deleted, &readAt, &ccJSON, &viaJSON, &miv.ViaIndex,
 		&miv.IsViaRejected, &miv.ViaRejectedBy, &miv.ViaRejection, &miv.RejectedMivID, &miv.CreatedAt)
 
 	if err != nil {
@@ -799,7 +838,7 @@ func (s *SQLiteStorage) GetConversationMivs(conversationID string, deskID string
 	// SECURITY: Always filter by owner (deskID) to ensure users only see their own mivs
 	rows, err := s.db.Query(`
 		SELECT id, conversation_id, owner, seq_no, from_desk_id, to_desk_id, arrow_to, subject, body, state, type, font_family, font_size, line_height,
-			is_ack, is_forgotten, deleted, read_at, cc, via, via_index, is_via_rejected, via_rejected_by, via_rejection, rejected_miv_id, created_at
+			is_encrypted, is_ack, is_forgotten, deleted, read_at, cc, via, via_index, is_via_rejected, via_rejected_by, via_rejection, rejected_miv_id, created_at
 		FROM conversation_mivs WHERE conversation_id = ? AND owner = ? ORDER BY seq_no
 	`, conversationID, deskID)
 	if err != nil {
@@ -815,7 +854,7 @@ func (s *SQLiteStorage) GetConversationMivs(conversationID string, deskID string
 		var fontFamily, fontSize, lineHeight string
 
 		if err := rows.Scan(&miv.ID, &miv.ConversationID, &miv.Owner, &miv.SeqNo, &miv.From, &miv.To, &miv.ArrowTo, &miv.Subject, &miv.Body, &miv.State,
-			&miv.Type, &fontFamily, &fontSize, &lineHeight, &miv.IsAck, &miv.IsForgotten, &miv.Deleted, &readAt, &ccJSON, &viaJSON, &miv.ViaIndex,
+			&miv.Type, &fontFamily, &fontSize, &lineHeight, &miv.IsEncrypted, &miv.IsAck, &miv.IsForgotten, &miv.Deleted, &readAt, &ccJSON, &viaJSON, &miv.ViaIndex,
 			&miv.IsViaRejected, &miv.ViaRejectedBy, &miv.ViaRejection, &miv.RejectedMivID, &miv.CreatedAt); err != nil {
 			return nil, err
 		}

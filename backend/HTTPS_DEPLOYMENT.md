@@ -14,6 +14,16 @@ for renewal every 12 hours and renews automatically when the cert is within
 
 ---
 
+## Message encryption flag repair
+
+Back up the SQLite database before deploying this backend update. On startup,
+the backend runs a one-time migration to restore missing encryption flags on
+legacy conversation messages; it does not alter message bodies. Stop all older
+backend instances before starting the updated backend, since older versions
+continue writing incorrect flags.
+
+---
+
 ## Initial Certificate Issuance (first deploy)
 
 Before starting the full stack for the first time you need to obtain a
